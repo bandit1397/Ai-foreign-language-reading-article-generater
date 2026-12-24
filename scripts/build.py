@@ -23,6 +23,7 @@ HANZI = "\u3400-\u9fff"
 PUNCT = re.compile(r"[\W_]+")
 TONES = str.maketrans("āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ", "aaaaeeeeiiiioooouuuuüüüü")
 SINGLE = {"blank", "reading_choice", "writing_choice", "underline", "usage", "scramble", "bank", "make_sentence"}
+WITH_READINGS = {"blank", "passage_blank", "underline", "usage", "reading"}  # 해설의 보기에 발음을 붙이는 형식
 MIN_WORDS = {"en": 40, "ja1": 60, "ja2": 40, "ja3": 50, "zh": 50}
 GMAIL_LIMIT = 100_000  # 약 102KB를 넘으면 Gmail이 뒷부분을 접는다
 
@@ -93,6 +94,26 @@ def merge(plan_units, units):
     if extra:
         errors.append(f"계획에 없는 유닛: {sorted(map(str, extra))}")
     return out, errors
+
+
+def check_notes(lang, u, q, errors, warnings):
+    """일본어·중국어 해설에 싣는 질문과 보기의 발음(stem_r, choices_r, options_r)을 검사한다."""
+    at, kind = f"{u['id']} 문제 {q['no']}", u["kind"]
+    pairs = [("stem_r", [q.get("stem", "")], [q.get("stem_r", "")])] if kind in ("reading", "essay") else []
+    if kind in WITH_READINGS and q.get("focus") != "문장 삽입":
+        pairs.append(("choices_r", q.get("choices", []), q.get("choices_r", [])))
+    if kind == "clause_blank":
+        pairs.append(("options_r", u.get("options", []), u.get("options_r", [])))
+    for key, texts, rs in pairs:
+        need = [bool(re.search(f"[{HANZI}]", t)) for t in texts]
+        if any(need) and len(rs) != len(texts):
+            errors.append(f"{at}: {key}에 발음 {len(texts)}개가 필요함")
+            continue
+        for t, r in ((t, r) for t, r, n in zip(texts, rs, need) if n):
+            if r:
+                check_reading(lang, f"{at} {key}", t, r, errors, warnings)
+            else:
+                errors.append(f"{at}: {key}에 '{t}'의 발음이 없음")
 
 
 def check_question(lang, u, q, errors):
@@ -206,6 +227,8 @@ def check(mail, doc, plan_units, history=()):
                     break
         for q in u["questions"]:
             check_question(lang, u, q, errors)
+            if lang != "en":
+                check_notes(lang, u, q, errors, warnings)
         errors += check_length(lang, u, warnings)
         for i, x in enumerate(sents, 1):
             if "__" in x["a"] or "＿" in x["a"]:
@@ -317,28 +340,59 @@ def answer_table(units):
     return "<p>" + "<br>".join("　".join(cells[i:i + 5]) for i in range(0, len(cells), 5)) + "</p>"
 
 
-def explanations(units):
+def choice_notes(choices, readings, meanings):
+    """해설의 보기: 원문, 발음, 뜻. 긴 보기는 줄을 나눈다."""
+    long = max(map(len, choices)) > 10
+    rows = []
+    for i, (c, m) in enumerate(zip(choices, meanings)):
+        r = readings[i] if i < len(readings) else ""
+        sound = f"<i>{E(r)}</i>" if r else ""
+        rows.append(f"{CIRCLED[i]} {E(c)}" + (f"<br>{sound}" if long and sound else f" {sound}" if sound else "")
+                    + (f"<br>→ {E(m)}" if long else f" {E(m)}"))
+    return "<br>".join(rows)
+
+
+def sentence(label, s):
+    """원문, 발음, 해석, 분석을 한 묶음으로 보여 준다."""
+    return [f"{label}{E(s['t'])}", f"<i>{E(s['r'])}</i>", "→ " + E(s["ko"]), f"<small>[분석] {E(s['a'])}</small>"]
+
+
+def explanations(units, lang):
+    """영어는 문장 분석을 따로 싣고, 일본어·중국어는 발음과 문장 분석을 문제별 해설에 함께 싣는다."""
+    full = lang != "en"
     out, part = [], None
     for u in units:
         if u["part"] != part:
             part = u["part"]
             out.append(f"<h3>{E(part)}</h3>")
+        if full and u["kind"] not in SINGLE:
+            nos = [str(q["no"]) for q in u["questions"]]
+            out.append(f"<h4>[{'~'.join(dict.fromkeys((nos[0], nos[-1])))}] {E(u.get('title_ko', u['part']))}</h4>")
+            for i, s in enumerate(u["sents"], 1):
+                head = f"<b>▪ {E(s['h'])}</b><br>" if s.get("h") else ""
+                out.append(f"<p>{head}" + "<br>".join(sentence(f"({i}) ", s)) + "</p>")
         if u["kind"] == "clause_blank":
-            out.append(f"<p>{choice_line(u['options_ko'])}</p>")
+            out.append(f"<p>{choice_notes(u['options'], u.get('options_r', []), u['options_ko'])}</p>")
         for q in u["questions"]:
             kind = u["kind"]
             lines = [f"<b>{q['no']}. " + (f"정답 {CIRCLED[q['answer'] - 1]}</b>" if "answer" in q else "모범 답안</b>")]
             if kind == "scramble":
                 lines[0] += " (" + "→".join(CIRCLED[k - 1] for k in q["order"]) + ")"
+            if full and q.get("stem_r"):
+                lines += [E(q["stem"]), f"<i>{E(q['stem_r'])}</i>"]
             if q.get("stem_ko"):
                 lines.append(E(q["stem_ko"]))
             if kind == "reading" and q["focus"] == "문장 삽입":
                 lines.append(f"삽입 문장: {E(q['insert']['ko'])}")
-            if kind in SINGLE:
+            if kind in SINGLE and full:
+                for s in u["sents"]:
+                    lines += sentence("", s)
+            elif kind in SINGLE:
                 lines.append("→ " + E(" ".join(s["ko"] for s in u["sents"])))
             if q.get("choices_ko") and q["focus"] != "문장 삽입":
-                lines.append(choice_line(q["choices_ko"]))
-            lines.append(E(q["why"]))
+                lines.append(choice_notes(q["choices"], q.get("choices_r", []), q["choices_ko"])
+                             if full and kind in WITH_READINGS else choice_line(q["choices_ko"]))
+            lines.append(("<b>해설</b> " if full else "") + E(q["why"]))
             out.append("<p>" + "<br>".join(lines) + "</p>")
     return "\n".join(out)
 
@@ -373,25 +427,21 @@ def render(mail, day, number, units, words):
     glossary = "<br>".join(E(f"{w['w']} {w['r']} : {w['ko']}" if w.get("r") and w["r"] != w["w"] else f"{w['w']} : {w['ko']}") for w in words)
     gap = "<br>".join(["　"] * 12)
     count = sum(len(u["questions"]) for u in units)
-    return f"""<div style="font-size:16px;line-height:1.7;max-width:720px">
-<h2>{E(MAILS[mail])}</h2>
-<p>제{number}회 · {day} · {count}문제<br><small>문제 → 정답표 → 해설 → 문장 분석 → 단어 정리 → 출제표</small></p>
-<hr>
-<h2>1. 문제</h2>
-{problems(units, mail[:2])}
+    lang = mail[:2]
+    parts = [("문제", problems(units, lang) + f"""
 <hr>
 <p><b>여기부터 정답입니다. 문제를 다 푼 뒤에 내려가세요.</b></p>
-<p>{gap}</p>
-<h2>2. 정답표</h2>
-{answer_table(units)}
-<h2>3. 문제별 해설</h2>
-{explanations(units)}
-<h2>4. 문장 분석</h2>
-{analyses(units)}
-<h2>5. 단어 정리</h2>
-<p>{glossary}</p>
-<h2>6. 이번 회차 출제표</h2>
-{coverage(units)}
+<p>{gap}</p>"""), ("정답표", answer_table(units)), ("문제별 해설", explanations(units, lang))]
+    if lang == "en":
+        parts.append(("문장 분석", analyses(units)))
+    parts += [("단어 정리", f"<p>{glossary}</p>"), ("이번 회차 출제표", coverage(units))]
+    body = "\n".join(f"<h2>{i}. {name}</h2>\n{text}" for i, (name, text) in enumerate(parts, 1))
+    guide = "해설 → 문장 분석" if lang == "en" else "해설(발음·뜻·문장 분석)"
+    return f"""<div style="font-size:16px;line-height:1.7;max-width:720px">
+<h2>{E(MAILS[mail])}</h2>
+<p>제{number}회 · {day} · {count}문제<br><small>문제 → 정답표 → {guide} → 단어 정리 → 출제표</small></p>
+<hr>
+{body}
 </div>
 """
 

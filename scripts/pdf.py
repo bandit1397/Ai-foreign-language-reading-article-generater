@@ -47,10 +47,10 @@ def browser():
 
 
 def split(page):
-    """메일 HTML을 여섯 부분으로 나눈다. 정답 앞의 안내와 빈 줄은 새 쪽으로 대신한다."""
+    """메일 HTML을 부분별로 나눈다. 일본어·중국어의 문장 분석은 해설에 들어 있다. 정답 앞의 안내와 빈 줄은 새 쪽으로 대신한다."""
     parts = re.split(r"<h2>\d\. ([^<]+)</h2>", page.rsplit("</div>", 1)[0])
     found = dict(zip(parts[1::2], parts[2::2]))
-    if list(found) != SECTIONS:
+    if list(found) not in (SECTIONS, [s for s in SECTIONS if s != "문장 분석"]):
         sys.exit(f"ERROR 메일의 구성이 다름: {list(found)}")
     found["문제"] = found["문제"].split("<hr>")[0]
     found["문제"] = re.sub(r"（＿＿＿）|［ <b>\d+</b> ］|\[<b>\d+</b>\]", r'<span class="nb">\g<0></span>', found["문제"])
@@ -60,7 +60,7 @@ def split(page):
 def book(day, number, lang, title, pages, font):
     split_pages = [split(p) for p in pages]
     body = ""
-    for i, name in enumerate(SECTIONS):
+    for i, name in enumerate(split_pages[0]):
         cls = {"정답표": "answers", "단어 정리": "words"}.get(name, "")
         body += f'<section class="{cls}"><h2>{i + 1}. {name}</h2>{"".join(p[name] for p in split_pages)}</section>'
     return (f'<!doctype html><html lang="{lang}"><meta charset="utf-8"><title>{title} 제{number}회 ({day})</title>'

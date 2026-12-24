@@ -90,6 +90,8 @@ def example(mail):
         unit = {"id": u["id"], "sents": sents}
         for i, p in enumerate(u["questions"]):
             q = {"tested": f"{u['id']}-{i}", "why": "이유", "choices_ko": list("가나다라")}
+            if base is not EN and kind in build.WITH_READINGS:
+                q["choices_r"] = [base["r"]] * 4 if kind == "usage" else ["しりょう"] * 4
             a = p.get("answer")
             if kind in ("blank", "passage_blank"):
                 sents[:] = [copy.deepcopy(base) for _ in u["questions"]]
@@ -112,15 +114,15 @@ def example(mail):
                 q.update(blank=w)
             elif kind == "clause_blank":
                 names = ["跑步", "坚持", "每天"]
-                unit.update(options=names, options_ko=list("가나다"))
+                unit.update(options=names, options_ko=list("가나다"), options_r=["pǎobù", "jiānchí", "měitiān"])
                 q.update(blank=names[a - 1])
             elif kind == "reading":
-                q.update(stem="問", stem_ko="질문", choices=list("abcd"), mark=blank)
+                q.update(stem="問", stem_r="wèn" if base is ZH else "とい", stem_ko="질문", choices=list("abcd"), mark=blank)
             elif kind == "make_sentence":
                 q.update(scene="장면", word="坚持")
             elif kind == "essay":
                 sents[:] = [copy.deepcopy(ZH) for _ in range(12)]
-                q.update(stem="写", stem_ko="쓰기")
+                q.update(stem="写", stem_r="xiě", stem_ko="쓰기")
             qs.append(q)
         if "각각" in u.get("length", ""):
             sents[:] = [{**copy.deepcopy(JA), **({"h": h} if h else {})} for h in ["A", *[""] * 29, "B", *[""] * 29]]
@@ -164,6 +166,21 @@ class CheckTest(unittest.TestCase):
         self.bad("ja2", lambda d: d["units"].pop())
         self.bad("ja3", lambda d: d["words"].clear())
         self.bad("zh", lambda d: d["units"][-1]["sents"].__delitem__(slice(1, None)))
+
+    def test_question_and_choice_readings_are_required(self):
+        self.bad("ja2", lambda d: d["units"][0]["questions"][0].pop("stem_r"))
+        self.bad("ja1", lambda d: d["units"][25]["questions"][0].pop("choices_r"))
+        self.bad("ja1", lambda d: d["units"][25]["questions"][0]["choices_r"].reverse() or
+                 d["units"][25]["questions"][0]["choices_r"].__setitem__(d["units"][25]["questions"][0]["choices"].index(JA["t"]), "ちがう。"))
+        self.bad("zh", lambda d: next(u for u in d["units"] if "options_r" in u).update(options_r=["hǎo"] * 3))
+
+    def test_analysis_is_inside_explanations_except_english(self):
+        for mail in plan.MAILS:
+            units, _, _ = build.check(mail, example(mail), plan.make_plan(DAY)["mails"][mail])
+            page = build.render(mail, DAY, 1, units, example(mail)["words"])
+            self.assertEqual("문장 분석</h2>" in page, mail == "en")
+            part = page.split("문제별 해설</h2>")[1].split("<h2>")[0]
+            self.assertEqual("분석</small>" in part, mail != "en")
 
     def test_shifted_heading_is_caught(self):
         def shift(d):
