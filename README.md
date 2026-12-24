@@ -46,3 +46,7 @@ python -m unittest discover tests
 ```
 
 이 저장소는 공개입니다. 이메일 주소나 비밀번호를 넣지 마세요.
+
+## 바탕화면 폴더에 최신 PDF 두기
+
+`python scripts/sync_pdf.py`는 Gmail로 온 최신 회차 PDF 세 개를 이 폴더에 받고 이전 회차 파일을 지웁니다. 새 파일을 온전히 받은 언어만 교체합니다. 사용자 컴퓨터의 작업 스케줄러가 실행하며, 기록은 `out/sync_pdf.log`에 남습니다. Claude Code 로그인과 Gmail 연결이 필요합니다.
