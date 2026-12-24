@@ -164,6 +164,25 @@ def check_question(lang, u, q, errors):
             err("모범 답안이 80자 미만")
 
 
+def check_length(lang, u, warnings):
+    """지문 길이를 잰다. A·B 글은 따로 재서 머리말(h)이 엉뚱한 문장에 붙은 경우를 잡는다."""
+    span = re.search(r"(\d+)~(\d+)", u.get("length", ""))
+    if not span:
+        return []
+    lo, hi = int(span[1]), int(span[2])
+    parts = []
+    for s in u["sents"]:
+        if s.get("h") or not parts:
+            parts.append(0)
+        parts[-1] += len(s["t"].split()) if lang == "en" else len(s["t"])
+    if "각각" in u["length"]:
+        if len(parts) != 2 or not all(lo * 0.8 <= x <= hi * 1.2 for x in parts):
+            return [f"{u['id']}: A와 B는 각각 {lo}~{hi}자여야 함 (현재 {parts}). 머리말 h의 위치도 확인"]
+    elif not lo * 0.85 <= sum(parts) <= hi * 1.2:
+        warnings.append(f"{u['id']}: 지문 길이 {sum(parts)} (기준 {u['length']})")
+    return []
+
+
 def check(mail, doc, plan_units, history=()):
     lang, warnings = mail[:2], []
     units, errors = merge(plan_units, doc.get("units", []))
@@ -187,14 +206,10 @@ def check(mail, doc, plan_units, history=()):
                     break
         for q in u["questions"]:
             check_question(lang, u, q, errors)
-        span = re.search(r"(\d+)~(\d+)", u.get("length", ""))
-        if span:
-            size = sum(len(s["t"].split()) if lang == "en" else len(s["t"]) for s in sents)
-            lo, hi = int(span[1]), int(span[2])
-            if "각각" in u["length"]:
-                lo, hi = lo * 2, hi * 2
-            if not lo * 0.85 <= size <= hi * 1.2:
-                warnings.append(f"{u['id']}: 지문 길이 {size} (기준 {u['length']})")
+        errors += check_length(lang, u, warnings)
+        for i, x in enumerate(sents, 1):
+            if "__" in x["a"] or "＿" in x["a"]:
+                errors.append(f"{u['id']} {i}번 문장: 분석에는 빈칸 대신 완성된 표현을 적어야 함")
     bank = bank_words(units)
     if bank and len(set(bank.values())) != 5:
         errors.append("단어 채우기의 정답 단어 5개가 서로 달라야 함")
@@ -355,7 +370,7 @@ def coverage(units):
 
 
 def render(mail, day, number, units, words):
-    glossary = "<br>".join(E(f"{w['w']} {w['r']} : {w['ko']}" if w.get("r") else f"{w['w']} : {w['ko']}") for w in words)
+    glossary = "<br>".join(E(f"{w['w']} {w['r']} : {w['ko']}" if w.get("r") and w["r"] != w["w"] else f"{w['w']} : {w['ko']}") for w in words)
     gap = "<br>".join(["　"] * 12)
     count = sum(len(u["questions"]) for u in units)
     return f"""<div style="font-size:16px;line-height:1.7;max-width:720px">

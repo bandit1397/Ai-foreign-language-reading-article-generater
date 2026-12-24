@@ -122,6 +122,8 @@ def example(mail):
                 sents[:] = [copy.deepcopy(ZH) for _ in range(12)]
                 q.update(stem="写", stem_ko="쓰기")
             qs.append(q)
+        if "각각" in u.get("length", ""):
+            sents[:] = [{**copy.deepcopy(JA), **({"h": h} if h else {})} for h in ["A", *[""] * 29, "B", *[""] * 29]]
         unit["questions"] = qs
         units.append(unit)
     word = {"w": "会議", "r": "かいぎ", "ko": "회의"} if base is JA else {"w": "坚持", "r": "jiānchí", "ko": "지속하다"}
@@ -162,6 +164,12 @@ class CheckTest(unittest.TestCase):
         self.bad("ja2", lambda d: d["units"].pop())
         self.bad("ja3", lambda d: d["words"].clear())
         self.bad("zh", lambda d: d["units"][-1]["sents"].__delitem__(slice(1, None)))
+
+    def test_shifted_heading_is_caught(self):
+        def shift(d):
+            s = d["units"][0]["sents"]
+            s[38]["h"] = s[30].pop("h")
+        self.bad("ja3", shift)
 
     def test_wrong_tone_is_warning(self):
         d = example("zh")
