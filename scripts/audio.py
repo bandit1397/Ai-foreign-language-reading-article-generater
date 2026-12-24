@@ -113,10 +113,10 @@ async def synthesize(doc):
     return b"".join(made[v, p, t] + silence(pause) for v, p, t, pause in doc["lines"])
 
 
-def read_script(pdf):
-    """PDF 안의 음성 대본. 없으면 None."""
+def read_script(pdf, name="listening.json"):
+    """PDF 안의 음성 대본(listening.json)이나 듣기 문제 원본(source.json). 없으면 None."""
     from pypdf import PdfReader
-    found = PdfReader(str(pdf)).attachments.get("listening.json")
+    found = PdfReader(str(pdf)).attachments.get(name)
     return json.loads(found[0]) if found else None
 
 

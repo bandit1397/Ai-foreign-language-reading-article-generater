@@ -53,6 +53,6 @@ python -m unittest discover tests
 
 ## 바탕화면 폴더에 최신 PDF와 음성 두기
 
-`python scripts/sync_pdf.py`는 Gmail로 온 최신 회차 PDF 세 개를 이 폴더에 받고, 듣기 음성을 만들고, 이전 회차 파일을 지웁니다. 새 파일이 온전히 생긴 것만 교체합니다. 사용자 컴퓨터의 작업 스케줄러가 실행하며, 기록은 `out/sync_pdf.log`에 남습니다. Claude Code 로그인과 Gmail 연결이 필요합니다.
+`python scripts/sync_pdf.py`는 Gmail로 온 최신 회차 PDF 세 개를 이 폴더에 받고, 듣기 음성과 듣기만 담은 PDF를 만들고, 이전 회차 파일을 지웁니다. 새 파일이 온전히 생긴 것만 교체합니다. 사용자 컴퓨터의 작업 스케줄러가 실행하며, 기록은 `out/sync_pdf.log`에 남습니다. Claude Code 로그인과 Gmail 연결이 필요합니다.
 
 준비: `python -m venv .venv`, `.venv/Scripts/python -m pip install -r requirements-audio.txt`

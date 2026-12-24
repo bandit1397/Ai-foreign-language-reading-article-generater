@@ -1,4 +1,4 @@
-"""Gmail로 온 최신 회차 PDF를 이 폴더에 받고, PDF 안의 대본으로 듣기 음성을 만들고, 이전 회차를 지운다. 이 컴퓨터의 작업 스케줄러가 실행한다.
+"""Gmail로 온 최신 회차 PDF를 이 폴더에 받고, PDF 안의 대본으로 듣기 음성과 듣기 전용 PDF를 만들고, 이전 회차를 지운다. 이 컴퓨터의 작업 스케줄러가 실행한다.
 
 사용: python scripts/sync_pdf.py [--date YYYY-MM-DD] [--subject "메일 제목"]
 음성은 .venv의 edge-tts로 만든다(requirements-audio.txt). 이미 최신이면 바로 끝난다. 새 파일을 온전히 받은 언어만 이전 파일을 지운다.
@@ -18,7 +18,8 @@ import audio
 import plan
 
 LANGS = ("영어", "일본어", "중국어")
-OURS = re.compile(r"(\d{4}-\d{2}-\d{2})_(영어|일본어|중국어)(_듣기\.mp3|\.pdf)")
+LISTEN = dict(zip(LANGS, plan.LISTENING))
+OURS = re.compile(r"(\d{4}-\d{2}-\d{2})_(영어|일본어|중국어)(_듣기\.mp3|_듣기\.pdf|\.pdf)")
 TRIES = 3
 GMAIL = "mcp__claude_ai_Gmail__"
 TOOLS = [GMAIL + t for t in ("search_threads", "get_message", "download_gmail_attachment")]
@@ -105,6 +106,36 @@ def make_audio(folder, date):
     return failed
 
 
+def make_listening_pdfs(folder, date):
+    """받은 PDF 안의 듣기 원본으로 듣기 문제·정답·대본만 담은 PDF를 만든다. 못 만든 언어를 돌려준다."""
+    todo = []
+    for lang in LANGS:
+        pdf = folder / f"{date}_{lang}.pdf"
+        if pdf.exists() and not (folder / f"{date}_{lang}_듣기.pdf").exists():
+            source = audio.read_script(pdf, "source.json")
+            if source:
+                out = plan.ROOT / "out" / date
+                out.mkdir(parents=True, exist_ok=True)
+                (out / f"{LISTEN[lang]}.json").write_text(json.dumps(source, ensure_ascii=False), encoding="utf-8")
+                todo.append(lang)
+    if not todo:
+        return []
+    for args in (["build.py", date, *(LISTEN[x] for x in todo)], ["pdf.py", date, "--listening"]):
+        run = subprocess.run([sys.executable, "-X", "utf8", str(plan.ROOT / "scripts" / args[0]), *args[1:]], capture_output=True,
+                             encoding="utf-8", errors="replace", timeout=300, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if run.returncode:
+            print(f"WARN  {args[0]}: {(run.stdout + run.stderr)[-500:]}")
+    failed = []
+    for lang in todo:
+        made = plan.ROOT / "pdf" / f"{date}_{lang}_듣기.pdf"
+        if made.exists():
+            shutil.copyfile(made, folder / made.name)
+            print(f"듣기  {made.name}")
+        else:
+            failed.append(lang)
+    return failed
+
+
 def remove_old(folder, date):
     """새 파일이 있는 언어의 이전 회차만 지운다. 열려 있어 못 지운 파일은 다음 실행 때 다시 지운다."""
     for path in folder.iterdir():
@@ -153,9 +184,9 @@ def main():
             break
         done = install(plan.ROOT, date, fetch(date, args.subject or f"[어학 실전문제] {date} ⑥ PDF"))
         print("받음 ", ", ".join(done) or "없음(메일이 아직 없거나 받지 못함)")
-    failed = make_audio(plan.ROOT, date)
+    failed = [f"{x} 음성" for x in make_audio(plan.ROOT, date)] + [f"{x} 듣기 PDF" for x in make_listening_pdfs(plan.ROOT, date)]
     remove_old(plan.ROOT, date)
-    left = missing(plan.ROOT, date) + [f"{x} 음성" for x in failed]
+    left = missing(plan.ROOT, date) + failed
     print("최신" if not left else f"아직 없음: {', '.join(left)}")
     return 1 if left else 0
 

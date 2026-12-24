@@ -57,6 +57,12 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.names(), sorted(["2026-12-27_영어.pdf", "2026-12-27_일본어.pdf", "2026-12-27_영어_듣기.mp3",
                                                "2026-12-24_일본어_듣기.mp3"]))
 
+    def test_old_listening_pdf_is_replaced(self):
+        for name in ("2026-12-24_영어_듣기.pdf", "2026-12-27_영어_듣기.pdf", "2026-12-24_일본어_듣기.pdf", "2026-12-27_일본어.pdf"):
+            (self.dir / name).write_bytes(PDF)
+        S.remove_old(self.dir, "2026-12-27")
+        self.assertEqual(self.names(), sorted(["2026-12-27_영어_듣기.pdf", "2026-12-24_일본어_듣기.pdf", "2026-12-27_일본어.pdf"]))
+
     def test_nothing_is_removed_without_new_files(self):
         (self.dir / "2026-12-24_영어.pdf").write_bytes(PDF)
         S.remove_old(self.dir, "2026-12-27")
