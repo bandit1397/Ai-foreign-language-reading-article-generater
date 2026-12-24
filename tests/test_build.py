@@ -93,6 +93,16 @@ class CheckTest(unittest.TestCase):
         self.assertNotIn("정답", sheet)
         self.assertIn("坚持", build.analysis("zh", d))
 
+    def test_insert_question(self):
+        _, d = zh_doc()
+        d["questions"] = [{"type": "문장 삽입", "stem": "问", "stem_ko": "질문", "choices": ["[①]", "[②]", "[③]", "[④]"],
+                           "choices_ko": ["①", "②", "③", "④"], "answer": 2, "explanation": "해설",
+                           "insert": {"text": "新句子", "ko": "새 문장", "after": [2, 4, 6, 8]}}]
+        self.assertIn("新句子", build.problem("zh", d))
+        page = build.analysis("zh", d)
+        self.assertIn("삽입 문장: 새 문장", page)
+        self.assertNotIn("① ①", page)
+
 
 if __name__ == "__main__":
     unittest.main()

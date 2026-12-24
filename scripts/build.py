@@ -195,9 +195,11 @@ def analysis(lang, d):
             f'<p><b>문법</b> {E(s["grammar"]["point"])}<br>{E(s["grammar"]["note"])}</p>')
     out.append("<hr><h2>정답 및 해설</h2>")
     for i, q in enumerate(d["questions"], 1):
-        ins = f'<br>삽입 문장: {E(q["insert"]["ko"])}' if q["type"] == "문장 삽입" else ""
-        ko = "<br>".join(f"{CIRCLED[k]} {E(c)}" for k, c in enumerate(q["choices_ko"]))
-        out.append(f'<p><b>Q{i}. 정답 {CIRCLED[q["answer"] - 1]}</b><br>{E(q["stem_ko"])}{ins}<br>{ko}'
+        if q["type"] == "문장 삽입":  # 보기가 위치 번호뿐이므로 해석 대신 삽입 문장을 보여 준다
+            ko = f'삽입 문장: {E(q["insert"]["ko"])}'
+        else:
+            ko = "<br>".join(f"{CIRCLED[k]} {E(c)}" for k, c in enumerate(q["choices_ko"]))
+        out.append(f'<p><b>Q{i}. 정답 {CIRCLED[q["answer"] - 1]}</b><br>{E(q["stem_ko"])}<br>{ko}'
                    f'<br><b>해설</b> {E(q["explanation"])}</p>')
     return "\n".join(out)
 
