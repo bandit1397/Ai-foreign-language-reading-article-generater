@@ -9,6 +9,7 @@
 | ③ 일본어 N2 독해 1 | 短文 · 中文 | 5 + 5 |
 | ④ 일본어 N2 독해 2 | 統合理解 · 主張理解 · 情報検索 | 5 + 5 + 5 |
 | ⑤ 중국어 HSK 4급 | 단어 채우기 · 지문 이해 · 절 채우기 · 문장 쓰기 · 80자 글쓰기 | 5 + 5 + 5 + 5 + 1 |
+| ⑥ PDF | 영어 · 일본어 · 중국어 파일 3개 첨부 | ①~⑤와 같은 내용 |
 
 메일마다 **문제 → 정답표 → 해설 → 문장 분석(발음·구조·문법) → 단어 정리 → 출제표** 순서입니다.
 
@@ -27,7 +28,8 @@ HSK는 2026년 7월 시행된 신형식을 따릅니다(汉考国际 「新版HS
 
 1. Claude 클라우드 예약 작업이 매일 9시에 날짜를 확인하고, 발송일에만 [`prompts/daily_prompt.md`](prompts/daily_prompt.md)를 따라 출제한다.
 2. [`scripts/build.py`](scripts/build.py)가 문제 수, 정답과 원문의 일치, 병음, 히라가나 읽기, 단어 정리를 검사하고 메일을 만든다. 오류가 있으면 만들지 않는다.
-3. Gmail 커넥터로 발송하고 [`scripts/archive.sh`](scripts/archive.sh)가 `claude/daily-archive` 브랜치에 보관한다.
+3. [`scripts/pdf.py`](scripts/pdf.py)가 같은 내용을 언어별 PDF 세 개로 묶는다.
+4. Gmail 커넥터로 발송하고 [`scripts/archive.sh`](scripts/archive.sh)가 `claude/daily-archive` 브랜치에 보관한다.
 
 자동 검사는 형식과 발음의 어긋남을 잡습니다. 번역, 문법 설명, 오답의 적절성은 AI가 검수하므로 드물게 틀릴 수 있습니다.
 

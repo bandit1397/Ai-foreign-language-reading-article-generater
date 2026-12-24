@@ -73,11 +73,16 @@ def main():
     day = dt.date.fromisoformat(sys.argv[1])
     number, exe, target = make_plan(day)["set"], browser(), ROOT / "pdf"
     target.mkdir(exist_ok=True)
-    order = list(MAILS)
+    order, failed = list(MAILS), False
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         for name, (lang, title, mails, font) in BOOKS.items():
-            pages = [(ROOT / "out" / str(day) / f"mail-{order.index(m) + 1}-{m}.html").read_text(encoding="utf-8")
-                     for m in mails]
+            files = [ROOT / "out" / str(day) / f"mail-{order.index(m) + 1}-{m}.html" for m in mails]
+            missing = [f.name for f in files if not f.exists()]
+            if missing:
+                print(f"ERROR {name} PDF를 건너뜀: {', '.join(missing)} 없음")
+                failed = True
+                continue
+            pages = [f.read_text(encoding="utf-8") for f in files]
             src, out = Path(tmp) / f"{lang}.html", target / f"{day}_{name}.pdf"
             src.write_text(book(day, number, lang, title, pages, font), encoding="utf-8")
             out.unlink(missing_ok=True)
@@ -89,6 +94,7 @@ def main():
             if not out.exists():
                 sys.exit(f"ERROR {out.name}이 만들어지지 않음")
             print(f"OK    {out.relative_to(ROOT).as_posix()} ({out.stat().st_size / 1000:.0f}KB)")
+    sys.exit(failed)
 
 
 if __name__ == "__main__":
