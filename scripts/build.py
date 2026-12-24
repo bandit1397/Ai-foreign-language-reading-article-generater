@@ -203,8 +203,9 @@ def analysis(lang, d):
 
 
 def render(plan, docs):
-    intro = (f'<p>{plan["date"]} ({plan["weekday"]}) · 중국어 {plan["zh"]["topic"]} / '
-             f'영어 {plan["en"]["topic"]} / 일본어 {plan["ja"]["topic"]}</p>\n'
+    # 받은편지함 미리보기에 제목이 보이게 한다. 보관함이 없을 때 중복 확인에도 쓰인다.
+    today = " / ".join(f'{plan[k]["topic"]}「{E(docs[k]["title"])}」' for k in docs)
+    intro = (f'<p>{plan["date"]} ({plan["weekday"]}) · {today}</p>\n'
              "<p>먼저 스스로 풀어 보세요. 발음·해석·분석·정답은 이어지는 해설 메일 3통에 있습니다.</p>")
     pages = {"1-problems": intro + "\n<hr>\n" + "\n<hr>\n".join(problem(k, docs[k]) for k in docs)}
     for n, k in enumerate(docs, 2):
