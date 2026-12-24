@@ -47,6 +47,12 @@ python -m unittest discover tests
 
 이 저장소는 공개입니다. 이메일 주소나 비밀번호를 넣지 마세요.
 
-## 바탕화면 폴더에 최신 PDF 두기
+## 듣기
 
-`python scripts/sync_pdf.py`는 Gmail로 온 최신 회차 PDF 세 개를 이 폴더에 받고 이전 회차 파일을 지웁니다. 새 파일을 온전히 받은 언어만 교체합니다. 사용자 컴퓨터의 작업 스케줄러가 실행하며, 기록은 `out/sync_pdf.log`에 남습니다. Claude Code 로그인과 Gmail 연결이 필요합니다.
+독해와 같은 날 듣기도 만들어 언어별 PDF 뒤쪽에 싣습니다. 영어 Part 1~4(20문제), 일본어 聴解 問題1~5(25문제), 중국어 듣기 대화·단문(15문제)이며 대본, 발음, 해석, 분석은 정답 뒤에 있습니다. 음성 대본은 PDF 안에 들어 있고, 음성(mp3)은 사용자 컴퓨터가 [`scripts/audio.py`](scripts/audio.py)로 만듭니다. 이때 대본 문장이 Microsoft 음성 서비스로 전송됩니다.
+
+## 바탕화면 폴더에 최신 PDF와 음성 두기
+
+`python scripts/sync_pdf.py`는 Gmail로 온 최신 회차 PDF 세 개를 이 폴더에 받고, 듣기 음성을 만들고, 이전 회차 파일을 지웁니다. 새 파일이 온전히 생긴 것만 교체합니다. 사용자 컴퓨터의 작업 스케줄러가 실행하며, 기록은 `out/sync_pdf.log`에 남습니다. Claude Code 로그인과 Gmail 연결이 필요합니다.
+
+준비: `python -m venv .venv`, `.venv/Scripts/python -m pip install -r requirements-audio.txt`

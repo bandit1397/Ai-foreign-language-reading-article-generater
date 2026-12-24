@@ -1,1 +1,2 @@
 pypinyin>=0.53
+pypdf>=5

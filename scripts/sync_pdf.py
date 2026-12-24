@@ -1,7 +1,7 @@
-"""Gmail로 온 최신 회차 PDF를 이 폴더에 받고 이전 회차 PDF를 지운다. 이 컴퓨터의 작업 스케줄러가 실행한다.
+"""Gmail로 온 최신 회차 PDF를 이 폴더에 받고, PDF 안의 대본으로 듣기 음성을 만들고, 이전 회차를 지운다. 이 컴퓨터의 작업 스케줄러가 실행한다.
 
 사용: python scripts/sync_pdf.py [--date YYYY-MM-DD] [--subject "메일 제목"]
-이미 최신이면 바로 끝난다. 새 파일을 온전히 받은 언어만 이전 파일을 지운다.
+음성은 .venv의 edge-tts로 만든다(requirements-audio.txt). 이미 최신이면 바로 끝난다. 새 파일을 온전히 받은 언어만 이전 파일을 지운다.
 """
 import argparse
 import datetime as dt
@@ -14,10 +14,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+import audio
 import plan
 
 LANGS = ("영어", "일본어", "중국어")
-OURS = re.compile(r"(\d{4}-\d{2}-\d{2})_(영어|일본어|중국어)\.pdf")
+OURS = re.compile(r"(\d{4}-\d{2}-\d{2})_(영어|일본어|중국어)(_듣기\.mp3|\.pdf)")
 TRIES = 3
 GMAIL = "mcp__claude_ai_Gmail__"
 TOOLS = [GMAIL + t for t in ("search_threads", "get_message", "download_gmail_attachment")]
@@ -87,11 +88,28 @@ def install(folder, date, found):
     return done
 
 
+def make_audio(folder, date):
+    """대본이 든 PDF마다 음성을 만든다. 실패한 언어는 다음 실행 때 다시 만든다. 못 만든 언어를 돌려준다."""
+    failed = []
+    for lang in LANGS:
+        pdf, target = folder / f"{date}_{lang}.pdf", folder / f"{date}_{lang}_듣기.mp3"
+        if target.exists() or not pdf.exists():
+            continue
+        try:
+            doc = audio.read_script(pdf)
+            if doc:
+                print(f"음성  {target.name} ({audio.make(doc, target) / 60:.0f}분)")
+        except Exception as e:  # 한 언어의 실패가 다른 언어와 정리를 막지 않게 한다
+            print(f"ERROR {lang} 음성을 만들지 못함: {e!r}")
+            failed.append(lang)
+    return failed
+
+
 def remove_old(folder, date):
     """새 파일이 있는 언어의 이전 회차만 지운다. 열려 있어 못 지운 파일은 다음 실행 때 다시 지운다."""
     for path in folder.iterdir():
         m = OURS.fullmatch(path.name)
-        if m and m[1] < date and (folder / f"{date}_{m[2]}.pdf").exists():
+        if m and m[1] < date and (folder / f"{date}_{m[2]}{m[3]}").exists():
             try:
                 path.unlink()
                 print(f"지움  {path.name}")
@@ -135,8 +153,9 @@ def main():
             break
         done = install(plan.ROOT, date, fetch(date, args.subject or f"[어학 실전문제] {date} ⑥ PDF"))
         print("받음 ", ", ".join(done) or "없음(메일이 아직 없거나 받지 못함)")
+    failed = make_audio(plan.ROOT, date)
     remove_old(plan.ROOT, date)
-    left = missing(plan.ROOT, date)
+    left = missing(plan.ROOT, date) + [f"{x} 음성" for x in failed]
     print("최신" if not left else f"아직 없음: {', '.join(left)}")
     return 1 if left else 0
 

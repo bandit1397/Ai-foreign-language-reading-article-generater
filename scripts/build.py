@@ -1,6 +1,8 @@
 """문제 파일(out/날짜/{en,ja1,ja2,ja3,zh}.json)을 검사하고 이메일 HTML을 만든다.
 
-사용: python scripts/build.py YYYY-MM-DD [en ja1 ...]   (이름을 주면 그 파일만)
+듣기(enl, jal, zhl)는 listen-*.html과 음성 대본(*.audio.json)을 만든다. 메일로 보내지 않고 PDF에 싣는다.
+
+사용: python scripts/build.py YYYY-MM-DD [en ja1 enl ...]   (이름을 주면 그 파일만)
 ERROR가 있는 파일은 메일을 만들지 않고 종료 코드 1로 끝난다.
 """
 import datetime as dt
@@ -11,7 +13,8 @@ import re
 import sys
 from pathlib import Path
 
-from plan import MAILS, ROOT, load_history, make_plan
+import audio
+from plan import LISTENING, MAILS, NAMES, ROOT, load_history, make_plan
 
 try:
     from pypinyin import Style, pinyin as py
@@ -23,8 +26,10 @@ HANZI = "\u3400-\u9fff"
 PUNCT = re.compile(r"[\W_]+")
 TONES = str.maketrans("āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ", "aaaaeeeeiiiioooouuuuüüüü")
 SINGLE = {"blank", "reading_choice", "writing_choice", "underline", "usage", "scramble", "bank", "make_sentence"}
-WITH_READINGS = {"blank", "passage_blank", "underline", "usage", "reading"}  # 해설의 보기에 발음을 붙이는 형식
-MIN_WORDS = {"en": 40, "ja1": 60, "ja2": 40, "ja3": 50, "zh": 50}
+WITH_READINGS = {"blank", "passage_blank", "underline", "usage", "reading", "listen"}  # 해설의 보기에 발음을 붙이는 형식
+MIN_WORDS = {"en": 40, "ja1": 60, "ja2": 40, "ja3": 50, "zh": 50, "enl": 30, "jal": 40, "zhl": 30}
+SPEAKER = {"W": "여", "M": "남", "W2": "여2", "M2": "남2", "N": "진행"}
+LETTERS = str.maketrans({c: f"({x})" for c, x in zip(CIRCLED, "ABCD")})  # 토익 듣기는 (A)~(D)로 읽는다
 GMAIL_LIMIT = 100_000  # 약 102KB를 넘으면 Gmail이 뒷부분을 접는다
 
 
@@ -99,7 +104,7 @@ def merge(plan_units, units):
 def check_notes(lang, u, q, errors, warnings):
     """일본어·중국어 해설에 싣는 질문과 보기의 발음(stem_r, choices_r, options_r)을 검사한다."""
     at, kind = f"{u['id']} 문제 {q['no']}", u["kind"]
-    pairs = [("stem_r", [q.get("stem", "")], [q.get("stem_r", "")])] if kind in ("reading", "essay") else []
+    pairs = [("stem_r", [q.get("stem", "")], [q.get("stem_r", "")])] if kind in ("reading", "essay", "listen") else []
     if kind in WITH_READINGS and q.get("focus") != "문장 삽입":
         pairs.append(("choices_r", q.get("choices", []), q.get("choices_r", [])))
     if kind == "clause_blank":
@@ -125,7 +130,7 @@ def check_question(lang, u, q, errors):
     n = q.get("s", 1)
     text = sents[n - 1]["t"] if isinstance(n, int) and 1 <= n <= len(sents) else ""
     ch = u.get("options", []) if kind == "clause_blank" else q.get("choices", [])
-    size = 3 if kind == "clause_blank" else 4
+    size = 3 if kind == "clause_blank" else u.get("choices", 4)
     right = None
     if kind not in ("bank", "make_sentence", "essay"):
         if len(ch) != size or len(set(ch)) != size:
@@ -162,6 +167,11 @@ def check_question(lang, u, q, errors):
             err(f"★({q['star']}번째 칸)에 올 보기는 {q['answer']}번이어야 함")
         elif o == [1, 2, 3, 4]:
             err("보기가 이미 정답 순서임")
+    if kind == "listen":
+        if u["style"] == "talk" and not (q.get("stem") and q.get("stem_ko")):
+            err("stem, stem_ko 필요")
+        if u["style"] == "photo" and not (u.get("scene") and same(right, text)):
+            err("scene이 있어야 하고 sents[0].t는 정답 보기와 같아야 함")
     if kind == "reading":
         if not q.get("stem") or not q.get("stem_ko"):
             err("stem, stem_ko 필요")
@@ -204,6 +214,25 @@ def check_length(lang, u, warnings):
     return []
 
 
+def check_listening(lang, u, errors, warnings):
+    """말하는 사람 표시와 상황 설명을 검사한다. 표시가 없으면 음성을 만들 수 없다."""
+    voices = [s.get("v") for s in u["sents"]]
+    if any(v not in SPEAKER for v in voices):
+        errors.append(f"{u['id']}: 모든 문장에 v(W, M, W2, M2, N)가 필요함")
+    if u["style"] != "talk" and len(u["sents"]) != 1:
+        errors.append(f"{u['id']}: sents는 한 문장이어야 함")
+    if any(x in u.get("form", "") + u["part"] for x in ("대화", "会話")) and len(set(voices)) < (3 if "3인" in u["form"] or "세 사람" in u["form"] else 2):
+        errors.append(f"{u['id']}: {u['form']}에 맞게 서로 다른 v가 필요함")
+    if any(re.match(r"\s*(男|女|M|W|A|B)\d?\s*[：:]", s["t"]) for s in u["sents"]):
+        errors.append(f"{u['id']}: 말하는 사람은 t가 아니라 v에 적어야 함")
+    if lang == "ja" and u["style"] == "talk":
+        i = u.get("intro") or {}
+        if not all(i.get(k) for k in ("t", "r", "ko")):
+            errors.append(f"{u['id']}: intro(상황 설명)에 t, r, ko가 필요함")
+        else:
+            check_reading(lang, f"{u['id']} intro", i["t"], i["r"], errors, warnings)
+
+
 def check(mail, doc, plan_units, history=()):
     lang, warnings = mail[:2], []
     units, errors = merge(plan_units, doc.get("units", []))
@@ -225,6 +254,8 @@ def check(mail, doc, plan_units, history=()):
                         and difflib.SequenceMatcher(None, s["t"], t).ratio() > 0.85:
                     errors.append(f"{u['id']} {i}번 문장: {d}에 거의 같은 문장이 있음")
                     break
+        if u["kind"] == "listen":
+            check_listening(lang, u, errors, warnings)
         for q in u["questions"]:
             check_question(lang, u, q, errors)
             if lang != "en":
@@ -244,7 +275,7 @@ def check(mail, doc, plan_units, history=()):
             errors.append(f"단어 항목이 불완전함 - {w}")
         elif lang != "en":
             check_reading(lang, "단어", w["w"], w["r"], errors, warnings)
-    tested = [q.get("tested") for u in units for q in u["questions"] if u["kind"] not in ("reading", "essay", "clause_blank")]
+    tested = [q.get("tested") for u in units for q in u["questions"] if u["kind"] not in ("reading", "essay", "clause_blank", "listen")]
     for t in {t for t in tested if t and tested.count(t) > 1}:
         errors.append(f"같은 출제어가 두 번 나옴 - {t}")
     return units, errors, warnings
@@ -334,6 +365,28 @@ def problems(units, lang):
     return "\n".join(out)
 
 
+GUIDE = {"photo": "장면 설명을 읽고, 음성으로 나오는 문장 가운데 장면에 맞는 것을 고르세요.",
+         "response": "음성으로 나오는 말을 듣고 알맞은 응답을 고르세요.",
+         "talk": "음성을 듣고 질문에 답하세요."}
+
+
+def listening_problems(units):
+    """듣기 문제지. 음성으로만 나오는 질문·보기·대본은 싣지 않는다."""
+    out, part = [], None
+    for u in units:
+        if u["part"] != part:
+            part = u["part"]
+            out.append(f"<h3>{E(part)}</h3><p><small>{GUIDE[u['style']]}</small></p>")
+        show, nos = u.get("show", []), [q["no"] for q in u["questions"]]
+        if len(nos) > 1:
+            out.append(f"<p>[{nos[0]}~{nos[-1]}] <small>같은 내용을 듣고 푸는 문제</small></p>")
+        for q in u["questions"]:
+            lines = [f"<b>{q['no']}.</b> " + (f"[장면] {E(u['scene'])}" if u["style"] == "photo" else E(q["stem"]) if "stem" in show else "")]
+            lines.append(choice_line(q["choices"]) if "choices" in show else "　".join(CIRCLED[:u["choices"]]))
+            out.append("<p>" + "<br>".join(lines) + "</p>")
+    return "\n".join(out)
+
+
 def answer_table(units):
     cells = [f"{q['no']} {CIRCLED[q['answer'] - 1]}" if "answer" in q else f"{q['no']} 모범답안"
              for u in units for q in u["questions"]]
@@ -365,12 +418,16 @@ def explanations(units):
         if u["part"] != part:
             part = u["part"]
             out.append(f"<h3>{E(part)}</h3>")
-        if u["kind"] not in SINGLE:
+        alone = u["kind"] in SINGLE or u.get("style") in ("photo", "response")
+        if not alone:
             nos = [str(q["no"]) for q in u["questions"]]
             out.append(f"<h4>[{'~'.join(dict.fromkeys((nos[0], nos[-1])))}] {E(u.get('title_ko', u['part']))}</h4>")
+            if u.get("intro"):
+                i = u["intro"]
+                out.append(f"<p>{E(i['t'])}<br><i>{E(i.get('r', ''))}</i><br>→ {E(i['ko'])}</p>")
             for i, s in enumerate(u["sents"], 1):
                 head = f"<b>▪ {E(s['h'])}</b><br>" if s.get("h") else ""
-                out.append(f"<p>{head}" + "<br>".join(sentence(f"({i}) ", s)) + "</p>")
+                out.append(f"<p>{head}" + "<br>".join(sentence(f"({i}) " + (f"{SPEAKER[s['v']]}: " if s.get("v") else ""), s)) + "</p>")
         if u["kind"] == "clause_blank":
             out.append(f"<p>{choice_notes(u['options'], u.get('options_r', []), u['options_ko'])}</p>")
         for q in u["questions"]:
@@ -386,7 +443,9 @@ def explanations(units):
                 lines.append(E(q["stem_ko"]))
             if kind == "reading" and q["focus"] == "문장 삽입":
                 lines.append(f"삽입 문장: {E(q['insert']['ko'])}")
-            if kind in SINGLE:
+            if u.get("scene"):
+                lines.append(f"[장면] {E(u['scene'])}")
+            if alone:
                 for s in u["sents"]:
                     lines += sentence("", s)
             if q.get("choices_ko") and q["focus"] != "문장 삽입":
@@ -409,26 +468,33 @@ def render(mail, day, number, units, words):
     glossary = "<br>".join(E(f"{w['w']} {w['r']} : {w['ko']}" if w.get("r") and w["r"] != w["w"] else f"{w['w']} : {w['ko']}") for w in words)
     gap = "<br>".join(["　"] * 12)
     count = sum(len(u["questions"]) for u in units)
-    parts = [("문제", problems(units, mail[:2]) + f"""
+    sheet = listening_problems(units) if mail in LISTENING else problems(units, mail[:2])
+    parts = [("문제", sheet + f"""
 <hr>
 <p><b>여기부터 정답입니다. 문제를 다 푼 뒤에 내려가세요.</b></p>
 <p>{gap}</p>"""), ("정답표", answer_table(units)), ("문제별 해설", explanations(units)),
              ("단어 정리", f"<p>{glossary}</p>"), ("이번 회차 출제표", coverage(units))]
     body = "\n".join(f"<h2>{i}. {name}</h2>\n{text}" for i, (name, text) in enumerate(parts, 1))
-    return f"""<div style="font-size:16px;line-height:1.7;max-width:720px">
-<h2>{E(MAILS[mail])}</h2>
+    page = f"""<div style="font-size:16px;line-height:1.7;max-width:720px">
+<h2>{E(NAMES[mail])}</h2>
 <p>제{number}회 · {day} · {count}문제<br><small>문제 → 정답표 → 해설(뜻·문장 분석) → 단어 정리 → 출제표</small></p>
 <hr>
 {body}
 </div>
 """
+    return page.translate(LETTERS) if mail == "enl" else page
+
+
+def page_name(mail):
+    return f"listen-{mail}.html" if mail in LISTENING else f"mail-{list(MAILS).index(mail) + 1}-{mail}.html"
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     day = dt.date.fromisoformat(sys.argv[1])
-    names = sys.argv[2:] or list(MAILS)
+    names = sys.argv[2:] or list(NAMES)
     folder, plan, failed = ROOT / "out" / str(day), make_plan(day), False
+    plans = {**plan["mails"], **plan["listening"]}
     if py is None:
         print("WARN  pypinyin이 없어 병음 자동 대조를 건너뜀 (pip install -r requirements.txt)")
     for mail in names:
@@ -438,7 +504,7 @@ def main():
             print(f"ERROR {mail}.json을 읽을 수 없음: {e}")
             failed = True
             continue
-        units, errors, warnings = check(mail, doc, plan["mails"][mail], load_history(mail, day))
+        units, errors, warnings = check(mail, doc, plans[mail], load_history(mail, day))
         for w in warnings:
             print("WARN ", w)
         for e in errors:
@@ -447,11 +513,14 @@ def main():
             failed = True
             continue
         page = render(mail, day, plan["set"], units, doc["words"])
-        path = folder / f"mail-{list(MAILS).index(mail) + 1}-{mail}.html"
+        path = folder / page_name(mail)
         path.write_text(page, encoding="utf-8")
+        if mail in LISTENING:
+            script = audio.script(mail[:2], units)
+            (folder / f"{mail}.audio.json").write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
         size = len(page.encode())
         print(f"OK    {path.relative_to(ROOT).as_posix()} ({len(page):,}자, {size / 1000:.0f}KB)"
-              + (" - Gmail이 뒷부분을 접을 수 있음: 분석과 해설을 더 간결하게" if size > GMAIL_LIMIT else ""))
+              + (" - Gmail이 뒷부분을 접을 수 있음: 분석과 해설을 더 간결하게" if size > GMAIL_LIMIT and mail in MAILS else ""))
     sys.exit(failed)
 
 

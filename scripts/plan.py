@@ -26,6 +26,10 @@ MAILS = {
     "zh": "중국어 HSK 4급 (읽기·쓰기)",
 }
 
+# 듣기는 메일로 따로 보내지 않고 언어별 PDF에 독해와 함께 싣는다.
+LISTENING = {"enl": "영어 TOEIC 듣기", "jal": "일본어 N2 듣기(聴解)", "zhl": "중국어 HSK 4급 듣기(听力)"}
+NAMES = {**MAILS, **LISTENING}
+
 
 def set_number(day):
     return (day - START).days // EVERY
@@ -180,11 +184,75 @@ def plan_zh(n, rng):
     return [p]
 
 
+# 듣기 형식: show는 문제지에 인쇄할 것, ask는 질문을 들려줄 때(before·after), say는 보기를 읽어 주는지.
+def listen(p, part, style, topic, questions, **extra):
+    p.unit(part, "listen", topic, questions, style=style, **extra)
+
+
+def plan_enl(n, rng):
+    p = Paper("enl")
+    ans = answers(rng, 5) + answers(rng, 5, 3) + answers(rng, 10)
+    for j, t in enumerate(topics("enl", 5, n)):
+        listen(p, "Part 1 사진 묘사", "photo", t, [{"focus": S.LISTEN["en_photo"][j], "answer": ans[j]}], choices=4)
+    kinds = take(S.LISTEN["en_response"], 5, n)
+    for j, t in enumerate(topics("enl", 5, n, offset=5)):
+        listen(p, "Part 2 질의응답", "response", t, [{"focus": kinds[j], "answer": ans[5 + j]}], choices=3)
+    k = 10
+    for part, forms, off in (("Part 3 짧은 대화", "en_dialog", 10), ("Part 4 짧은 담화", "en_talk", 13)):
+        fs = take(S.LISTEN["en_talk"], 5, n, offset=off)
+        for j, count in enumerate((3, 2)):
+            pairs = zip((fs[:3], fs[3:])[j], ans[k:k + count])
+            listen(p, part, "talk", topics("enl", 2, n, offset=off)[j], [{"focus": f, "answer": a} for f, a in pairs],
+                   form=take(S.LISTEN_FORMS[forms], 2, n)[j], length=("90~130단어", "60~100단어")[j],
+                   choices=4, show=["stem", "choices"], ask=["after"])
+            k += count
+    return p
+
+
+def plan_jal(n, rng):
+    p, ans = Paper("jal"), answers(rng, 15)
+    for i, (part, name, forms, length, extra) in enumerate((
+            ("問題1 課題理解", "ja_task", "ja_dialog", "200~320자", {"show": ["choices"], "ask": ["before", "after"]}),
+            ("問題2 ポイント理解", "ja_point", "ja_dialog", "200~320자", {"show": ["choices"], "ask": ["before", "after"]}),
+            ("問題3 概要理解", "ja_gist", "ja_talk", "180~300자", {"ask": ["after"], "say": True}))):
+        for j, t in enumerate(topics("jal", 5, n, offset=5 * i)):
+            listen(p, part, "talk", t, [{"focus": S.LISTEN[name][j], "answer": ans[5 * i + j]}],
+                   form=S.LISTEN_FORMS[forms][(n + i + j) % 5], length=length, choices=4, **extra)
+    kinds, ans = take(S.LISTEN["ja_response"], 5, n), answers(rng, 5, 3)
+    for j, t in enumerate(topics("jal", 5, n, offset=15)):
+        listen(p, "問題4 即時応答", "response", t, [{"focus": kinds[j], "answer": ans[j]}], choices=3)
+    kinds, ans = S.LISTEN["ja_mix"], answers(rng, 5)
+    for j, t in enumerate(topics("jal", 4, n, offset=2)):
+        last = j == 3
+        listen(p, "問題5 統合理解", "talk", t, [{"focus": f, "answer": a} for f, a in (zip(kinds[3:], ans[3:]) if last else [(kinds[j], ans[j])])],
+               form="네 가지를 소개하는 설명 뒤에 두 사람의 대화" if last else "세 사람의 대화", length="300~450자",
+               choices=4, ask=["after"], **({"show": ["choices"]} if last else {"say": True}))
+    return p
+
+
+def plan_zhl(n, rng):
+    p, ans = Paper("zhl"), answers(rng, 15)
+    for i, (part, length) in enumerate((("듣기 짧은 대화", "20~60자"), ("듣기 긴 대화", "50~100자"))):
+        kinds = take(S.LISTEN["zh_talk"], 5, n, offset=3 * i)
+        for j, t in enumerate(topics("zhl", 5, n, offset=5 * i)):
+            listen(p, part, "talk", t, [{"focus": kinds[j], "answer": ans[5 * i + j]}], form=S.LISTEN_FORMS["zh_dialog"][(n + i + j) % 5],
+                   length=length, turns=("2번", "4~5번")[i], choices=4, show=["choices"], ask=["after"])
+    kinds, k = take(S.LISTEN["zh_passage"], 5, n), 0
+    for j, count in enumerate((2, 2, 1)):
+        listen(p, "듣기 단문 이해", "talk", topics("zhl", 3, n, offset=10)[j],
+               [{"focus": f, "answer": a} for f, a in zip(kinds[k:k + count], ans[10 + k:])], form=S.ZH_FORMS[(n + j) % 5],
+               length="80~130자" if count == 2 else "50~90자", choices=4, show=["choices"], ask=["after"])
+        k += count
+    return p
+
+
 def make_plan(day):
     n = set_number(day)
     papers = [x for lang, f in (("en", plan_en), ("ja", plan_ja), ("zh", plan_zh))
               for x in f(n, random.Random(f"{lang}-{n}"))]
-    return {"date": day.isoformat(), "set": n + 1, "mails": {p.mail: p.units for p in papers}}
+    heard = [f(n, random.Random(f"{f.__name__}-{n}")) for f in (plan_enl, plan_jal, plan_zhl)]
+    return {"date": day.isoformat(), "set": n + 1, "mails": {p.mail: p.units for p in papers},
+            "listening": {p.mail: p.units for p in heard}}
 
 
 def load_history(mail, before, limit=40):
@@ -202,11 +270,11 @@ def main():
         return
     plan = {"send": True, **make_plan(day)}
     plan["avoid"] = {m: sorted({q["tested"] for _, d in load_history(m, day) for u in d["units"]
-                                for q in u["questions"] if q.get("tested")}) for m in MAILS}
+                                for q in u["questions"] if q.get("tested")}) for m in NAMES}
     # 한 유닛을 한 줄로 출력해 읽기 쉽게 한다.
     print(f'date={plan["date"]} set={plan["set"]} send=true')
-    for mail, units in plan["mails"].items():
-        print(f"\n## {mail}.json  {MAILS[mail]}")
+    for mail, units in {**plan["mails"], **plan["listening"]}.items():
+        print(f"\n## {mail}.json  {NAMES[mail]}")
         for u in units:
             print(json.dumps(u, ensure_ascii=False))
         if plan["avoid"][mail]:

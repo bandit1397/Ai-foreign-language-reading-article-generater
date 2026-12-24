@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import sync_pdf as S
@@ -40,6 +41,21 @@ class SyncTest(unittest.TestCase):
         S.remove_old(self.dir, "2026-12-27")
         self.assertEqual(self.names(), sorted(["2026-12-27_영어.pdf", "2026-12-24_일본어.pdf", "2026-12-24_중국어.pdf",
                                                "내 필기.pdf", "2026-12-24_영어 필기.pdf"]))
+
+    def test_audio_is_made_then_old_audio_removed(self):
+        for name in ("2026-12-24_영어_듣기.mp3", "2026-12-24_일본어_듣기.mp3", "2026-12-27_영어.pdf", "2026-12-27_일본어.pdf"):
+            (self.dir / name).write_bytes(PDF)
+
+        def make(doc, target):
+            if "일본어" in target.name:
+                raise RuntimeError("연결 실패")
+            target.write_bytes(b"x")
+            return 60
+        with mock.patch.object(S.audio, "read_script", return_value={"lines": []}), mock.patch.object(S.audio, "make", make):
+            self.assertEqual(S.make_audio(self.dir, "2026-12-27"), ["일본어"])
+        S.remove_old(self.dir, "2026-12-27")
+        self.assertEqual(self.names(), sorted(["2026-12-27_영어.pdf", "2026-12-27_일본어.pdf", "2026-12-27_영어_듣기.mp3",
+                                               "2026-12-24_일본어_듣기.mp3"]))
 
     def test_nothing_is_removed_without_new_files(self):
         (self.dir / "2026-12-24_영어.pdf").write_bytes(PDF)

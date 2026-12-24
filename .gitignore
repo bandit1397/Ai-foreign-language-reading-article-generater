@@ -4,4 +4,7 @@ __pycache__/
 .claude/
 pdf/
 /*.pdf
+/*.mp3
+/*.mp3.part
+.venv/
 /*.pdf.part
