@@ -1,6 +1,6 @@
-"""문제 파일(out/날짜/{en,ja1,ja2,ja3,zh}.json)을 검사하고 이메일 HTML을 만든다.
+"""문제 파일(out/날짜/{en,ja1,ja2,ja3,zh}.json)을 검사하고 PDF의 재료가 되는 HTML을 만든다.
 
-듣기(enl, jal, zhl)는 listen-*.html과 음성 대본(*.audio.json)을 만든다. 메일로 보내지 않고 PDF에 싣는다.
+듣기(enl, jal, zhl)는 listen-*.html과 음성 대본(*.audio.json)을 만든다.
 
 사용: python scripts/build.py YYYY-MM-DD [en ja1 enl ...]   (이름을 주면 그 파일만)
 ERROR가 있는 파일은 메일을 만들지 않고 종료 코드 1로 끝난다.
@@ -30,7 +30,6 @@ WITH_READINGS = {"blank", "passage_blank", "underline", "usage", "reading", "lis
 MIN_WORDS = {"en": 40, "ja1": 60, "ja2": 40, "ja3": 50, "zh": 50, "enl": 30, "jal": 40, "zhl": 30}
 SPEAKER = {"W": "여", "M": "남", "W2": "여2", "M2": "남2", "N": "진행"}
 LETTERS = str.maketrans({c: f"({x})" for c, x in zip(CIRCLED, "ABCD")})  # 토익 듣기는 (A)~(D)로 읽는다
-GMAIL_LIMIT = 100_000  # 약 102KB를 넘으면 Gmail이 뒷부분을 접는다
 
 
 # ── 발음 검사 ────────────────────────────────────────────────
@@ -519,8 +518,7 @@ def main():
             script = audio.script(mail[:2], units)
             (folder / f"{mail}.audio.json").write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
         size = len(page.encode())
-        print(f"OK    {path.relative_to(ROOT).as_posix()} ({len(page):,}자, {size / 1000:.0f}KB)"
-              + (" - Gmail이 뒷부분을 접을 수 있음: 분석과 해설을 더 간결하게" if size > GMAIL_LIMIT and mail in MAILS else ""))
+        print(f"OK    {path.relative_to(ROOT).as_posix()} ({len(page):,}자, {size / 1000:.0f}KB)")
     sys.exit(failed)
 
 

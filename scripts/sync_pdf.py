@@ -183,7 +183,7 @@ def main():
     for _ in range(TRIES):
         if not missing(plan.ROOT, date):
             break
-        done = install(plan.ROOT, date, fetch(date, args.subject or f"[어학 실전문제] {date} ⑥ PDF"))
+        done = install(plan.ROOT, date, fetch(date, args.subject or f"[어학 실전문제] {date} 독해 PDF"))
         print("받음 ", ", ".join(done) or "없음(메일이 아직 없거나 받지 못함)")
     failed = [f"{x} 음성" for x in make_audio(plan.ROOT, date)] + [f"{x} 듣기 PDF" for x in make_listening_pdfs(plan.ROOT, date)]
     remove_old(plan.ROOT, date)

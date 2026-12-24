@@ -1,8 +1,8 @@
-"""out/날짜의 독해와 듣기를 영어·일본어·중국어 PDF 세 개로 묶는다.
+"""out/날짜의 독해를 영어·일본어·중국어 PDF 세 개로 묶는다.
 
 사용: python scripts/pdf.py YYYY-MM-DD   → pdf/YYYY-MM-DD_{영어,일본어,중국어}.pdf
       --listening: 듣기만 담은 pdf/YYYY-MM-DD_{언어}_듣기.pdf
-듣기 음성 대본은 PDF 안에 파일로 넣는다. 사용자 컴퓨터의 sync_pdf.py가 꺼내 음성을 만든다.
+독해 PDF 안에도 듣기 원본을 파일로 넣는다. 사용자 컴퓨터의 sync_pdf.py가 꺼내 듣기 PDF와 음성을 만든다.
 일본어 메일 세 통은 문제끼리, 정답끼리 합쳐 한 파일로 만든다. Chrome 또는 Edge가 필요하다.
 """
 import datetime as dt
@@ -34,7 +34,7 @@ h1 { font-size: 20pt; margin: 0 } .sub { color: #555; margin: 2pt 0 12pt; border
 h2 { font-size: 15pt; margin: 18pt 0 6pt } h3 { font-size: 12pt; margin: 14pt 0 4pt; padding: 3pt 8pt; background: #eef1f5 }
 h4 { font-size: 11pt; margin: 12pt 0 3pt } h1, h2, h3, h4 { break-after: avoid }
 p { margin: 0 0 8pt; break-inside: avoid; overflow-wrap: anywhere } i { font-style: normal; color: #24548a }
-u { text-underline-offset: 3pt } small { color: #555; font-size: 9.5pt } .answers, .book { break-before: page }
+u { text-underline-offset: 3pt } small { color: #555; font-size: 9.5pt } .answers { break-before: page }
 .nb { white-space: nowrap }
 .words p { columns: 2; column-gap: 10mm; break-inside: auto }
 """
@@ -71,11 +71,11 @@ def sections(pages):
     return body
 
 
-def book(day, number, name, lang, title, reading, listening, font):
-    body = sections(reading) if reading else ""
+def book(day, number, name, lang, title, pages, listening, font):
+    body = sections(pages)
     if listening:
-        body += (f'<section class="{"book" if reading else ""}"><h1>듣기</h1><p class="sub">음성 파일: {day}_{name}_듣기.mp3 · '
-                 f"대본은 정답 뒤의 해설에 있습니다.</p></section>{sections(listening)}")
+        body = (f'<section><h1>듣기</h1><p class="sub">음성 파일: {day}_{name}_듣기.mp3 · '
+                 f"대본은 정답 뒤의 해설에 있습니다.</p></section>{body}")
     return (f'<!doctype html><html lang="{lang}"><meta charset="utf-8"><title>{title} 제{number}회 ({day})</title>'
             f"<style>{CSS % font}</style><h1>{title} 실전문제</h1>"
             f'<p class="sub">제{number}회 · {day} · 문제를 다 푼 뒤 정답을 확인하세요.</p>{body}</html>')
@@ -101,11 +101,10 @@ def main():
             listening = [folder / page_name(heard), folder / f"{heard}.audio.json", folder / f"{heard}.json"]
             has = all(f.exists() for f in listening)
             if not has:
-                print(f"ERROR {name} 듣기가 없어 독해만 넣음")
+                print(f"ERROR {name} 듣기 원본이 없음 (바탕화면에 듣기를 만들 수 없음)")
                 failed = True
-            heard_pages = [listening[0].read_text(encoding="utf-8")] if has else []
             src, out = Path(tmp) / f"{lang}.html", target / f"{day}_{name}{'_듣기' if only else ''}.pdf"
-            src.write_text(book(day, number, name, lang, title, [] if only else pages, heard_pages, font), encoding="utf-8")
+            src.write_text(book(day, number, name, lang, title, pages, only, font), encoding="utf-8")
             out.unlink(missing_ok=True)
             args = [exe, "--headless", "--disable-gpu", f"--user-data-dir={tmp}/profile", "--no-pdf-header-footer",
                     f"--print-to-pdf={out}", src.as_uri()]
