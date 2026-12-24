@@ -174,13 +174,13 @@ class CheckTest(unittest.TestCase):
                  d["units"][25]["questions"][0]["choices_r"].__setitem__(d["units"][25]["questions"][0]["choices"].index(JA["t"]), "ちがう。"))
         self.bad("zh", lambda d: next(u for u in d["units"] if "options_r" in u).update(options_r=["hǎo"] * 3))
 
-    def test_analysis_is_inside_explanations_except_english(self):
+    def test_analysis_is_inside_explanations(self):
         for mail in plan.MAILS:
             units, _, _ = build.check(mail, example(mail), plan.make_plan(DAY)["mails"][mail])
             page = build.render(mail, DAY, 1, units, example(mail)["words"])
-            self.assertEqual("문장 분석</h2>" in page, mail == "en")
+            self.assertNotIn("문장 분석</h2>", page)
             part = page.split("문제별 해설</h2>")[1].split("<h2>")[0]
-            self.assertEqual("분석</small>" in part, mail != "en")
+            self.assertEqual(part.count("[분석]"), sum(len(u["sents"]) for u in units), mail)
 
     def test_shifted_heading_is_caught(self):
         def shift(d):
