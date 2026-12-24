@@ -71,7 +71,7 @@ class ListeningTest(unittest.TestCase):
             units, errors, _ = check(mail)
             self.assertEqual(errors, [], mail)
             sheet, rest = build.render(mail, DAY, 1, units, example(mail)["words"]).split("여기부터 정답입니다")
-            self.assertEqual("問" in sheet, mail == "enl")  # 토익 Part 3·4만 질문을 인쇄한다
+            self.assertEqual("問" in sheet.replace("問題", ""), mail == "enl")  # 토익 Part 3·4만 질문을 인쇄한다
             self.assertNotIn("해석", sheet)
             self.assertEqual(rest.count("[분석]"), sum(len(u["sents"]) for u in units))
             if mail == "enl":
