@@ -13,7 +13,7 @@ import syllabus as S
 
 ROOT = Path(__file__).resolve().parent.parent
 ARCHIVE = ROOT / "archive"
-START = dt.date(2026, 12, 28)
+START = dt.date(2026, 12, 24)
 EVERY = 3
 KST = dt.timezone(dt.timedelta(hours=9))
 

@@ -21,7 +21,7 @@ class PlanTest(unittest.TestCase):
     def test_every_three_days_across_months(self):
         days = [DAY + dt.timedelta(i) for i in range(-5, 400)]
         sent = [d for d in days if plan.is_send_day(d)]
-        self.assertEqual([str(d) for d in sent[:4]], ["2026-12-28", "2026-12-31", "2027-01-03", "2027-01-06"])
+        self.assertEqual([str(d) for d in sent[:4]], ["2026-12-24", "2026-12-27", "2026-12-30", "2027-01-02"])
         self.assertEqual({(b - a).days for a, b in zip(sent, sent[1:])}, {3})
 
     def test_question_counts(self):
