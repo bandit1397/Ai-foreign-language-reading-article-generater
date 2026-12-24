@@ -81,11 +81,12 @@ def install(folder, date, found):
         if len(data) != size or not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:]:
             print(f"ERROR {name}: 파일이 온전하지 않아 넣지 않음")
             continue
-        part = folder / f"{date}_{lang}.pdf.part"
+        target = folder / f"{date}_{lang}{'_듣기' if '듣기' in name else ''}.pdf"
+        part = target.with_name(target.name + ".part")
         shutil.copyfile(source, part)
-        part.replace(folder / f"{date}_{lang}.pdf")
+        part.replace(target)
         source.unlink()
-        done.append(lang)
+        done.append(target.stem.split("_", 1)[1])
     return done
 
 

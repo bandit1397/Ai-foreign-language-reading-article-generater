@@ -57,6 +57,18 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.names(), sorted(["2026-12-27_영어.pdf", "2026-12-27_일본어.pdf", "2026-12-27_영어_듣기.mp3",
                                                "2026-12-24_일본어_듣기.mp3"]))
 
+    def test_listening_pdf_does_not_overwrite_the_main_pdf(self):
+        found = []
+        for i, name in enumerate(("2026-12-27_영어.pdf", "2026-12-27_영어_듣기.pdf")):
+            path = self.src / f"{i}.pdf"
+            path.write_bytes(PDF + b"\n" * i)
+            found.append((name, len(PDF) + i, path))
+        for order in (found, found[::-1]):
+            for i, (_, _, path) in enumerate(found):
+                path.write_bytes(PDF + b"\n" * i)
+            S.install(self.dir, "2026-12-27", order)
+            self.assertEqual([(self.dir / n).stat().st_size - len(PDF) for n, _, _ in found], [0, 1])
+
     def test_old_listening_pdf_is_replaced(self):
         for name in ("2026-12-24_영어_듣기.pdf", "2026-12-27_영어_듣기.pdf", "2026-12-24_일본어_듣기.pdf", "2026-12-27_일본어.pdf"):
             (self.dir / name).write_bytes(PDF)
